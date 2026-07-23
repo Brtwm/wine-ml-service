@@ -1,23 +1,9 @@
-import pytest_asyncio
-from httpx import ASGITransport, AsyncClient
+import pytest
+from fastapi.testclient import TestClient
 
-from app.main import app, tasks
+from app.main import app
 
-@pytest_asyncio.fixture
-async def client():
-    # Очистка хранилища перед каждым тестом
-    tasks.clear()
-    async with AsyncClient(
-        transport=ASGITransport(app=app),
-        base_url="http://test",
-    ) as c:
+@pytest.fixture(scope="session")
+def client():
+    with TestClient(app) as c:
         yield c
-
-@pytest_asyncio.fixture
-async def sample_task(client):
-    response = await client.post(
-        "/tasks",
-        json={"title": "sample task", "description": "sample description"}
-    )
-    assert response.status_code == 200
-    return response.json()["id"]
