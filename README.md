@@ -1,46 +1,61 @@
-# task-api: ML-эндпоинт для классификации вина
+# Wine Classification API
 
-Сервис на FastAPI + Gradio, который по 13 химическим показателям партии вина определяет сорт винограда (`class_0`, `class_1`, `class_2`). Принимает запросы как через REST (JSON), так и через браузерный Gradio-интерфейс.
+Небольшой ML-сервис на FastAPI и Gradio. По 13 результатам химического анализа вина модель определяет один из трёх классов датасета `sklearn.datasets.load_wine` и возвращает вероятности для каждого класса.
 
-- **Live demo:** https://<ваш-поддомен>.nip.io/
-- **Swagger UI:** https://<ваш-поддомен>.nip.io/docs
-- **Health-check:** https://<ваш-поддомен>.nip.io/health
+## Локальный запуск
 
-## Что внутри
+Выполняйте команды из корня репозитория. Демо использует готовую модель `models/wine_model.pkl`, которая уже входит в репозиторий.
 
-- `wine_train_practice.ipynb` + `wine_train_solution.ipynb` (из материалов недели, обучаются отдельно от репозитория) — обучение `DecisionTreeClassifier` на `sklearn.datasets.load_wine` с label noise 15% в train, подбор регуляризации (`max_depth=4`) через `GridSearchCV`. Регуляризация поднимает test accuracy с 0.76 (baseline) до 0.83 и сжимает train/test gap с 0.24 до 0.10
-- `app/main.py` — FastAPI с lifespan-загрузкой модели + REST `/predict` + смонтированный Gradio на корневом пути `/`
-- `models/wine_model.pkl` — сериализованный `DecisionTreeClassifier`. В git не хранится, собирается ноутбуком
-- `tests/` — pytest-тесты на REST-эндпоинт и Gradio-роут
-- `Dockerfile` + `.github/workflows/` — CI/CD, автодеплой на VPS через GHCR + SSH
-
-## Архитектура
-
-```mermaid
-flowchart LR
-    Browser[Browser] -->|GET /| Gradio[Gradio UI]
-    Client[Programmatic client] -->|POST /predict| REST[FastAPI REST]
-    Gradio -->|joblib.load| Model
-    REST -->|joblib.load| Model
-    Model[wine_model.pkl]
-```
-
-## Как запустить локально
+### Docker Compose
 
 ```bash
-conda create -n task-api python=3.11 -y
-conda activate task-api
-pip install -r requirements.txt
-
-# 1) убедитесь, что обученная модель лежит в models/wine_model.pkl
-#    (её обучает отдельный ноутбук на Шаге 1 и копирует в models/ Шаг 7)
-
-# 2) запускаем сервис
-uvicorn app.main:app --reload
+docker compose up --build
 ```
 
-Откройте `http://127.0.0.1:8000/` для Gradio, `http://127.0.0.1:8000/docs` для Swagger.
+### Python 3.11
 
-## Стек
+```bash
+python -m venv .venv
+```
 
-Python 3.11 · FastAPI · Pydantic v2 · scikit-learn 1.6 · Gradio 5 · pytest · Docker · GitHub Actions · GHCR · nginx · Let's Encrypt
+Активируйте окружение через `source .venv/bin/activate` в Linux/macOS или `.venv\Scripts\Activate.ps1` в Windows PowerShell, затем запустите приложение.
+
+```bash
+python -m pip install -r requirements.txt
+python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+```
+
+| Адрес | Что проверить |
+| --- | --- |
+| [Gradio](http://127.0.0.1:8000/) | Выбрать готовый пример и посмотреть вероятности классов |
+| [Swagger UI](http://127.0.0.1:8000/docs) | Отправить JSON в `POST /predict` |
+| [Health check](http://127.0.0.1:8000/health) | Получить `{"status":"ok"}` |
+
+## Пример `POST /predict`
+
+```json
+{
+  "alcohol": 13.5,
+  "malic_acid": 1.8,
+  "ash": 2.4,
+  "alcalinity_of_ash": 18.0,
+  "magnesium": 105.0,
+  "total_phenols": 2.7,
+  "flavanoids": 2.9,
+  "nonflavanoid_phenols": 0.28,
+  "proanthocyanins": 1.85,
+  "color_intensity": 5.5,
+  "hue": 1.05,
+  "od280/od315_of_diluted_wines": 3.2,
+  "proline": 1180.0
+}
+```
+
+Ответ содержит `predicted_class` и объект `probabilities` с ключами `class_0`, `class_1`, `class_2`. При невалидных данных API возвращает HTTP 422.
+
+## Модель, тесты и деплой
+
+- **Модель.** `DecisionTreeClassifier` из scikit-learn с ограниченной глубиной (`max_depth=4`). FastAPI и Gradio используют один и тот же артефакт модели.
+- **Тесты.** `python -m pytest -q` проверяет прогноз, валидацию входных данных и страницу Gradio.
+- **CI.** [GitHub Actions](.github/workflows/ci.yml) запускает тесты и собирает Docker-образ.
+- **Деплой.** [Ручной workflow](.github/workflows/deploy.yml) публикует образ в GHCR и запускает его на настроенном VPS по SSH. Демо доступно локально, прежний сервер отключён.
